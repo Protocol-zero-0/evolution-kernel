@@ -40,8 +40,11 @@ Loads and validates a small YAML schema:
 
     sandbox:                     # process-level isolation for the executor
       enabled: false             # default off; v0.3 behavior is preserved
-      backend: firejail          # only backend supported in PR7a
-      extra_args: []             # additional firejail flags, appended before `--`
+      backend: firejail          # firejail (local) | floo (remote Floo sandbox)
+      extra_args: []             # firejail: extra flags, appended before `--`
+                                 # floo: names of env vars to forward into
+                                 # the sandbox; needs `pip install
+                                 # floo-sandbox` and FLOO_KEY in the env
 
 Validation prefers human-readable errors over raw tracebacks so that bad configs
 can be fixed without reading source.

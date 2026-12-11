@@ -1,0 +1,46 @@
+mission: "Demonstrate that the executor runs in a remote Floo sandbox, not on this machine."
+
+# Same demo as evolution.yml, with the Floo backend instead of firejail:
+# the worktree and ledger directory are copied into an isolated Floo
+# sandbox, the executor runs there, and both trees are copied back.
+#
+# Setup:
+#   pip install floo-sandbox
+#   export FLOO_KEY=<your Floo API key>   # https://getfloo.com
+#   bash examples/sandbox_demo/setup.sh
+#   evolution-kernel \
+#     --config examples/sandbox_demo/evolution-floo.yml \
+#     --repo /tmp/sandbox-demo-target \
+#     --ledger /tmp/sandbox-demo-ledger
+
+history:
+  max_entries: 5
+
+evidence_sources: []
+
+mutation_scope:
+  allowed_paths:
+    - "EVOLUTION_MARKER.txt"
+
+hard_stops:
+  max_iterations: 1
+  max_consecutive_failures: 1
+
+sandbox:
+  enabled: true
+  backend: floo
+  # For the Floo backend, extra_args names host environment variables to
+  # forward into the sandbox (e.g. an LLM API key the executor needs).
+  # Nothing else from the host environment is sent.
+  extra_args: []
+
+roles:
+  planner:
+    - "/usr/bin/python3"
+    - "bots/planner.py"
+  executor:
+    - "/usr/bin/python3"
+    - "bots/executor.py"
+  evaluator:
+    - "/usr/bin/python3"
+    - "bots/evaluator.py"

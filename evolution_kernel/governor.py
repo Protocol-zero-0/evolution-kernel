@@ -10,7 +10,8 @@ from typing import Any, Mapping, Sequence
 
 from .config import EvidenceSource
 from .observer import collect_observation, write_observation
-from .sandbox import SandboxConfig, wrap_argv as sandbox_wrap_argv
+from .sandbox import SandboxConfig, run_remote as sandbox_run_remote
+from .sandbox import wrap_argv as sandbox_wrap_argv
 from .scope import ScopeReport, check_scope
 
 
@@ -594,23 +595,35 @@ class Governor:
             "--worktree",
             str(worktree),
         ]
-        if sandbox is not None and sandbox.enabled:
-            # Allow writes to the run's ledger directory so the role can persist
-            # its --output JSON, plus any role-declared stdout/stderr capture
-            # next to it. Everything else stays read-only under the sandbox.
-            argv = sandbox_wrap_argv(
+        if sandbox is not None and sandbox.enabled and sandbox.backend == "floo":
+            # Remote backend: copy the worktree and ledger directory into a
+            # Floo sandbox, run there, and copy both back (see sandbox.py).
+            remote = sandbox_run_remote(
                 argv,
                 worktree=worktree,
                 writable=[output_path.parent],
                 config=sandbox,
             )
-        completed = subprocess.run(argv, cwd=worktree, text=True, capture_output=True, check=False)
-        if completed.stdout:
-            (output_path.parent / f"{output_path.stem}.stdout.txt").write_text(completed.stdout, encoding="utf-8")
-        if completed.stderr:
-            (output_path.parent / f"{output_path.stem}.stderr.txt").write_text(completed.stderr, encoding="utf-8")
-        if completed.returncode != 0:
-            raise RuntimeError(f"role failed ({argv[0]}): exit {completed.returncode}")
+            stdout, stderr, returncode = remote.stdout, remote.stderr, remote.returncode
+        else:
+            if sandbox is not None and sandbox.enabled:
+                # Allow writes to the run's ledger directory so the role can persist
+                # its --output JSON, plus any role-declared stdout/stderr capture
+                # next to it. Everything else stays read-only under the sandbox.
+                argv = sandbox_wrap_argv(
+                    argv,
+                    worktree=worktree,
+                    writable=[output_path.parent],
+                    config=sandbox,
+                )
+            completed = subprocess.run(argv, cwd=worktree, text=True, capture_output=True, check=False)
+            stdout, stderr, returncode = completed.stdout, completed.stderr, completed.returncode
+        if stdout:
+            (output_path.parent / f"{output_path.stem}.stdout.txt").write_text(stdout, encoding="utf-8")
+        if stderr:
+            (output_path.parent / f"{output_path.stem}.stderr.txt").write_text(stderr, encoding="utf-8")
+        if returncode != 0:
+            raise RuntimeError(f"role failed ({argv[0]}): exit {returncode}")
         if not output_path.exists():
             raise RuntimeError(f"role did not write expected output: {output_path}")
 
